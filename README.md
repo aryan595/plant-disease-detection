@@ -1,3 +1,6 @@
+#Project Link: https://plant-disease-detection-teal-seven.vercel.app/
+The Frontend will load quickly but please wait 5-10 mins for backend to startup from sleep because I have free version of Render
+
 # AgriSense AI — Plant Disease Detection & Farmer Advisory Platform
 
 AgriSense AI is a full-stack agricultural decision-support application for crop-leaf disease analysis. It combines an EfficientNet classifier, Grad-CAM visual explanations, severity estimation, localized treatment guidance, weather-aware spray advice, and a multilingual plant-health assistant.

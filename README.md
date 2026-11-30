@@ -1,215 +1,200 @@
-# 🌿 AgriSense: Explainable Plant Disease Detection & Localized Advisory System for Maharashtra Farmers
+# AgriSense AI — Plant Disease Detection & Farmer Advisory Platform
 
-**Academic Major Project / Capstone Project**  
-*Focused Region: Pune, Nashik, Sangli, Kolhapur, Solapur, Ahmednagar Belts (Maharashtra)*  
-*Crops Supported: Grapes (द्राक्ष), Tomato (टोमॅटो), Soybean (सोयाबीन)*  
+AgriSense AI is a full-stack agricultural decision-support application for crop-leaf disease analysis. It combines an EfficientNet classifier, Grad-CAM visual explanations, severity estimation, localized treatment guidance, weather-aware spray advice, and a multilingual plant-health assistant.
 
----
+The application is designed for farmers and agricultural advisors who need a clear, actionable interpretation of a crop-leaf image rather than only a predicted class label.
 
-## 📌 1. Project Abstract & Motivation
+## Highlights
 
-In intensive agricultural regions like western Maharashtra (Pune-Nashik-Kolhapur belt), foliar diseases such as **Grape Downy Mildew (केवडा)**, **Tomato Late Blight (उशिरा येणारा करपा)**, and **Soybean Rust (तांबेरा)** can scorch an entire field within 48 to 72 hours under humid monsoon conditions.
+- Classifies **55 crop-health classes** from supported leaf images.
+- Returns prediction confidence, top predictions, and safety messaging for low-confidence results.
+- Produces **Grad-CAM** heatmaps to show the image areas that influenced the prediction.
+- Estimates affected leaf area using HSV-based foliage and lesion analysis combined with model saliency.
+- Provides localized disease, treatment, organic-control, crop-recovery, and PDF-report guidance.
+- Includes weather and epidemic-risk forecasts, spray-window recommendations, chemical tank-mix compatibility, mandi rates, and Krishi Kendra contacts.
+- Supports English, Hindi, Marathi, Bengali, Tamil, and Telugu in the web interface; the advisory chat service supports additional Indian languages.
+- Includes responsive light and dark themes, image capture, text-to-speech advisory, and an AI plant-health chat assistant.
 
-Standard academic computer vision systems fail in real-world agricultural deployment because:
-1. **Black-box Predictions:** Farmers and agronomists do not trust raw class probabilities without visual justification.
-2. **Lack of Severity Measurement:** Knowing *what* disease is present is insufficient; farmers must know *how damaged* the leaf is to calculate chemical spray volume.
-3. **No Weather Correlation:** Fungal sporulation depends on ambient relative humidity and temperature.
-4. **Generic Recommendations:** Overseas models recommend inaccessible chemicals in foreign currencies rather than localized pesticides approved by **MPKV Rahuri** and **ICAR** in Indian Rupees (₹).
-5. **Language Barrier:** Rural farmers in Maharashtra require complete consultation in **मराठी (Marathi)** and voice-assisted audio.
+## Model evaluation
 
-**AgriSense** is an end-to-end, explainable, production-ready agricultural intelligence system built specifically to bridge this gap.
+The balanced EfficientNet-B0 checkpoint was evaluated on **11,797 labeled test images** across 55 classes.
 
----
+| Metric | Result |
+| --- | ---: |
+| Top-1 accuracy | 97.28% |
+| Macro F1 score | 95.14% |
+| Weighted F1 score | 97.27% |
+| Top-3 accuracy | 99.78% |
 
-## 🚀 2. System Architecture & Features
+The saved evaluation data is available in [`models/combined_balanced_test_report.json`](models/combined_balanced_test_report.json). These results describe the project test set and are not a guarantee of accuracy for every field photograph.
 
+## Technology stack
+
+| Area | Technologies |
+| --- | --- |
+| Frontend | React 19, Vite, CSS, React Markdown |
+| Backend | Python, FastAPI, Uvicorn, Pydantic |
+| ML and computer vision | PyTorch, Torchvision, EfficientNet, OpenCV, Pillow, NumPy |
+| Explainability | Grad-CAM |
+| Integrations | Open-Meteo, Groq-compatible chat API, optional Supabase |
+| Deployment | Vercel frontend, Render/Docker-compatible FastAPI backend |
+
+## Architecture
+
+```text
+Leaf image / camera
+        |
+        v
+React + Vite interface
+        |
+        v
+FastAPI API
+        |
+        +-- EfficientNet inference and crop-aware predictions
+        +-- Grad-CAM heatmap and severity estimation
+        +-- Treatment, weather, forecast, compatibility, and recovery services
+        +-- Multilingual advisory chat and text-to-speech
 ```
-                                      [ Farmer / Agronomist ]
-                                                 │
-                                 ┌───────────────┴───────────────┐
-                                 ▼                               ▼
-                      [ 1. Select Crop ]             [ Live Weather API ]
-                  (Grapes / Tomato / Soybean)       (Open-Meteo / Pune MH)
-                                 │                               │
-                                 ▼                               │
-                      [ 2. Upload / Webcam ]                     │
-                                 │                               │
-                                 ▼                               │
-                   [ EfficientNet-B0 Backbone ]                  │
-                     (Crop-Constrained Inference)                │
-                                 │                               │
-                ┌────────────────┼────────────────┐              │
-                ▼                ▼                ▼              ▼
-         [ Class & Conf ]  [ Grad-CAM XAI ]  [ Severity % ] [ Progression Engine ]
-         (Threshold: 70%)  (Visual Heatmap)  (HSV Lesions)  (Severity + Humidity)
-                │                │                │              │
-                └────────────────┴───────┬────────┴──────────────┘
-                                         ▼
-                        [ 5. Localized Treatments ]
-                       (Chemical, Organic, Cost ₹, PHI)
-                                         │
-                         ┌───────────────┴───────────────┐
-                         ▼                               ▼
-               [ 6. Grounded Chatbot ]         [ 7. PDF Diagnostic Slip ]
-             (Strict Context Anti-Halluc.)    (Downloadable Prescription)
-```
 
----
+## Repository layout
 
-## 🔬 3. Mathematical & Algorithmic Formulations
-
-### A. How Grad-CAM Explainability is Calculated
-Grad-CAM (Gradient-weighted Class Activation Mapping) produces a coarse 2D saliency map highlighting the discriminative regions on the leaf that led to the model's decision:
-
-1. **Feature Extraction:** Let $A^k \in \mathbb{R}^{U \times V}$ represent the $k$-th feature activation map of the final convolutional layer of EfficientNet-B0 (`model.features[-1]`).
-2. **Gradient Computation:** Compute the gradient of the predicted class score $y^c$ with respect to each activation map:
-   $$\frac{\partial y^c}{\partial A^k}$$
-3. **Neuron Importance Weights ($\alpha_k^c$):** Apply Global Average Pooling (GAP) over width $U$ and height $V$:
-   $$\alpha_k^c = \frac{1}{Z} \sum_{i=1}^{U} \sum_{j=1}^{V} \frac{\partial y^c}{\partial A_{i,j}^k}$$
-4. **Weighted Activation & Rectification:** Compute the linear combination of activation maps weighted by $\alpha_k^c$, followed by a rectified linear unit (ReLU) to isolate features that positively correlate with the target disease:
-   $$L_{\text{Grad-CAM}}^c = \text{ReLU}\left( \sum_{k} \alpha_k^c A^k \right)$$
-5. **Normalization & JET Color Mapping:**
-   $$L_{\text{norm}}^c = \frac{L^c - \min(L^c)}{\max(L^c) - \min(L^c)}$$
-   The normalized heatmap is resized using bilinear interpolation to original leaf dimensions $(W, H)$ and blended via alpha blending:
-   $$I_{\text{overlay}} = (1 - \alpha) \cdot I_{\text{original}} + \alpha \cdot \text{ColorMap}_{\text{JET}}(L_{\text{norm}}^c)$$
-
----
-
-### B. How Disease Severity is Estimated
-Rather than guessing severity, AgriSense uses a hybrid **Computer Vision HSV Color Deconvolution + Grad-CAM Saliency Fusion** technique:
-
-1. **Leaf Segmentation:** In HSV color space, foreground leaf tissue is separated from background:
-   $$\text{Mask}_{\text{leaf}} = (S \ge 25) \land (V \ge 25) \land (V \le 245)$$
-2. **Healthy Foliage Spectrum:** Healthy photosynthetic tissue resides in the green spectrum:
-   $$\text{Mask}_{\text{healthy}} = \text{Mask}_{\text{leaf}} \land (35 \le H \le 88) \land (S \ge 40)$$
-3. **Lesion Anomaly Detection:** Fungal necroses (brown/black) and chlorotic halos (yellow/orange) violate the healthy green spectrum:
-   $$\text{Mask}_{\text{anomaly}} = \text{Mask}_{\text{leaf}} \land \neg \text{Mask}_{\text{healthy}}$$
-4. **CNN Saliency Verification:** Anomaly regions are cross-verified with Grad-CAM high-activation zones ($L_{\text{norm}} \ge 0.40$):
-   $$\text{Mask}_{\text{diseased}} = (\text{Mask}_{\text{anomaly}} \land (L_{\text{norm}} > 0.20)) \lor ((L_{\text{norm}} > 0.40) \land (V < 100))$$
-5. **Infection Ratio ($\%$ Area):**
-   $$\text{Severity \%} = \frac{\sum \text{Mask}_{\text{diseased}}}{\sum \text{Mask}_{\text{leaf}}} \times 100\%$$
-6. **Agronomic Classification:**
-   - **Healthy:** $0\%$ (निरोगी)
-   - **Mild (सौम्य):** $< 15\%$ infected leaf area
-   - **Moderate (मध्यम):** $15\% \le \text{Infection} < 35\%$
-   - **Severe (तीव्र):** $\ge 35\%$ infected leaf area
-
----
-
-## 🌾 4. Supported Crops & Classes (12 Classes)
-
-| Crop | Disease Class | Marathi Name (स्थानिक नाव) | Pathogen Type |
-| :--- | :--- | :--- | :--- |
-| **Grapes** | `Grape___healthy` | निरोगी द्राक्ष पान | None |
-| **Grapes** | `Grape___Downy_mildew` | द्राक्षावरील केवडा / डाउनी मिल्ड्यू | Oomycete (*Plasmopara viticola*) |
-| **Grapes** | `Grape___Powdery_mildew` | द्राक्षावरील भुरी / पावडरी मिल्ड्यू | Fungal (*Erysiphe necator*) |
-| **Grapes** | `Grape___Black_rot` | काळा कुजवा / ब्लॅक रॉट | Fungal (*Guignardia bidwellii*) |
-| **Tomato** | `Tomato___healthy` | निरोगी टोमॅटो पान | None |
-| **Tomato** | `Tomato___Early_blight` | करपा / अर्ली ब्लाइट | Fungal (*Alternaria solani*) |
-| **Tomato** | `Tomato___Late_blight` | उशिरा येणारा करपा / लेट ब्लाइट | Oomycete (*Phytophthora infestans*) |
-| **Tomato** | `Tomato___Bacterial_spot` | जिवाणूजन्य ठिपके / बॅक्टेरियल स्पॉट | Bacterial (*Xanthomonas spp.*) |
-| **Soybean**| `Soybean___healthy` | निरोगी सोयाबीन पान | None |
-| **Soybean**| `Soybean___Rust` | सोयाबीन तांबेरा / रस्ट | Fungal (*Phakopsora pachyrhizi*) |
-| **Soybean**| `Soybean___Bacterial_blight`| जिवाणूजन्य करपा | Bacterial (*Pseudomonas savastanoi*) |
-| **Soybean**| `Soybean___Cercospora_leaf_blight` | जांभळा करपा / सर्कोस्पोरा ब्लाइट | Fungal (*Cercospora kikuchii*) |
-
----
-
-## 📂 5. Project Directory Structure
-
-```
+```text
 plant-disease-detection/
-├── agrisense/
-│   ├── __init__.py
-│   ├── app.py                      # Main Streamlit UI & workflow
-│   ├── core/
-│   │   ├── __init__.py
-│   │   ├── model.py                # EfficientNet-B0 inference & crop filtering
-│   │   ├── gradcam.py              # PyTorch hook Grad-CAM engine
-│   │   ├── severity.py             # HSV + Saliency lesion quantification
-│   │   ├── weather.py              # Open-Meteo Pune weather & progression logic
-│   │   ├── chatbot.py              # Grounded anti-hallucination assistant
-│   │   ├── report_generator.py     # PDF diagnostic slip generator (fpdf2)
-│   │   └── tts.py                  # Marathi & English voice synthesizer (gTTS)
-│   ├── data/
-│   │   ├── __init__.py
-│   │   └── treatments_db.py        # Localized Maharashtra treatment DB
-│   └── utils/
-│       ├── __init__.py
-│       └── translations.py         # Complete English & Marathi UI text
-├── models/
-│   └── efficientnet_b0_combined_balanced_best.pth  # PyTorch model weights
-├── .streamlit/
-│   └── secrets.toml.example        # Sample Streamlit secrets
-├── .env.example                    # Sample environment variables
-├── requirements.txt                # Production dependencies
-├── streamlit_app.py                # Direct launcher entrypoint
-└── README.md                       # Comprehensive documentation
+├── app/                       # FastAPI routes, inference, Grad-CAM, chat services
+├── agrisense/                 # Agronomy, weather, severity, treatment, and report modules
+├── frontend/                  # React/Vite user interface
+├── models/                    # Model checkpoints and saved evaluation reports
+├── src/                       # Training, evaluation, and dataset utilities
+├── requirements.txt           # Python dependencies
+├── render.yaml                # Render backend service configuration
+└── Dockerfile                 # Container deployment configuration
 ```
 
----
+## Run locally
 
-## ⚡ 6. Setup & Execution Instructions
+### Prerequisites
 
-### A. Local Machine Setup (Windows / macOS / Linux)
+- Python 3.10 recommended
+- Node.js 18 or later
+- npm
+- Git
 
-1. **Clone or Navigate to the Repository:**
-   ```bash
-   cd "plant-disease-detection"
-   ```
+### 1. Clone the repository
 
-2. **Create & Activate Virtual Environment:**
-   ```bash
-   python -m venv venv
-   # On Windows:
-   .\venv\Scripts\activate
-   # On Linux / macOS:
-   source venv/bin/activate
-   ```
+```bash
+git clone https://github.com/aryan595/plant-disease-detection.git
+cd plant-disease-detection
+```
 
-3. **Install Dependencies:**
-   ```bash
-   pip install -r requirements.txt
-   ```
+### 2. Start the FastAPI backend
 
-4. **Run AgriSense Streamlit Web Application:**
-   ```bash
-   streamlit run streamlit_app.py
-   ```
-   *The app opens automatically in your browser at `http://localhost:8501`.*
+Open a terminal in the project root:
 
----
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+pip install -r requirements.txt
+Copy-Item .env.example .env
+python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+```
 
-### B. Running on Google Colab
+On macOS or Linux, activate the virtual environment with:
 
-If you want to run AgriSense on a free Google Colab GPU:
+```bash
+source .venv/bin/activate
+```
 
-1. Open a new Google Colab notebook (Runtime -> Change runtime type -> **T4 GPU**).
-2. Clone your repository or upload the project folder.
-3. In a Colab cell, run:
-   ```python
-   !pip install -r requirements.txt
-   !npm install -g localtunnel
-   ```
-4. Launch the application:
-   ```python
-   !streamlit run streamlit_app.py & npx localtunnel --port 8501
-   ```
-5. Click the generated localtunnel public URL to view the live app!
+The backend will be available at:
 
----
+- API health check: <http://127.0.0.1:8000/health>
+- Interactive API docs: <http://127.0.0.1:8000/docs>
 
-## 🎓 7. Viva / Defense Preparation (FAQ for Examiners)
+### 3. Start the React frontend
 
-| Expected Examiner Question | Technical Model Answer |
-| :--- | :--- |
-| **Q1: Why did you choose EfficientNet-B0 over ResNet-50?** | *EfficientNet-B0 employs compound scaling (balancing depth, width, and resolution simultaneously). It achieves equivalent top-1 accuracy to ResNet-50 with ~5.3M parameters compared to ResNet's 25.6M parameters, resulting in faster inference (~28ms on CPU) suitable for field deployment.* |
-| **Q2: Why use Crop-Constrained inference instead of pure top-1?** | *In real farming, the user already knows whether they are standing in a grape vineyard, tomato patch, or soybean acre. Conditioning Bayesian logits on the selected crop prevents cross-species false positives while out-of-distribution thresholds still catch uploaded non-plant images.* |
-| **Q3: How do you justify the 70% confidence threshold?** | *Empirical testing shows that blurry, shadowed, or non-leaf photos fall below 0.70 softmax confidence. Showing a warning rather than false certainty is essential for agricultural safety to prevent incorrect chemical spraying.* |
-| **Q4: How does weather affect your disease advisory?** | *Fungal oospores (e.g. Plasmopara viticola, Phytophthora infestans) require free water/humidity > 75% for zoospore germination. When our weather engine detects high Pune humidity (>75%), it escalates progression risk from 'Steady' to 'Critical Epidemic Alert'.* |
-| **Q5: How do you prevent Chatbot hallucinations?** | *The chatbot knowledge base is strictly locked to `treatments_db.py`. Any query outside the detected disease (e.g., general chat, code, unrelated crops) is rejected via strict keyword and semantic guardrails.* |
+Open a second terminal:
 
----
+```powershell
+cd frontend
+npm install
+npm run dev
+```
 
-## 📜 Statutory Disclaimer
-*The chemical dosages and treatment recommendations in AgriSense are synthesized from published university research advisories from MPKV Rahuri and ICAR-NRC Grapes Pune. Farmers must always consult their local Taluka Krishi Adhikari before tank mixing.*
+Open <http://127.0.0.1:5173> in your browser.
+
+During development, Vite automatically proxies API requests from the frontend to `http://127.0.0.1:8000`, so do not set `VITE_API_URL` for this local setup.
+
+## Environment variables
+
+Create a `.env` file in the project root from `.env.example`.
+
+```env
+# Optional: enables the hosted AI chat service.
+GROQ_API_KEY=your_groq_api_key
+GROQ_CHAT_MODEL=llama-3.3-70b-versatile
+
+# Optional: restrict backend CORS in deployed environments.
+CORS_ORIGINS=https://your-frontend-domain.vercel.app
+
+# Optional: enables Grad-CAM in low-memory cloud environments when set to true.
+ENABLE_GRADCAM=false
+```
+
+The app still provides core image analysis without `GROQ_API_KEY`; only the hosted chat service requires it. Weather data uses Open-Meteo and does not require an API key.
+
+Optional Supabase configuration belongs in `frontend/.env`:
+
+```env
+VITE_SUPABASE_URL=https://your-project.supabase.co
+VITE_SUPABASE_ANON_KEY=your_anon_key
+```
+
+## Production build
+
+Build the frontend from the `frontend` directory:
+
+```powershell
+npm run build
+```
+
+This creates `frontend/dist`. When that directory exists, `app.main` serves the compiled React single-page application along with the FastAPI API. Start the backend normally:
+
+```powershell
+python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
+```
+
+## Deployment
+
+### Separate frontend and backend deployment
+
+1. Deploy `frontend/` to Vercel as a Vite application.
+2. Set `VITE_API_URL` in the Vercel project to the public FastAPI backend URL, for example `https://your-backend.onrender.com`.
+3. Deploy the repository root to Render using [`render.yaml`](render.yaml), or use the included [`Dockerfile`](Dockerfile) on another container platform.
+4. Set `GROQ_API_KEY` and an appropriate `CORS_ORIGINS` value in the backend service environment.
+
+### Backend health check
+
+After deployment, verify:
+
+```text
+https://your-backend-domain/health
+https://your-backend-domain/docs
+```
+
+## Model evaluation
+
+Run the saved balanced-model test evaluation after preparing the expected dataset splits:
+
+```powershell
+python src/evaluate_balanced_test.py
+```
+
+The script writes the test report, classification report, and confusion matrix to `models/`.
+
+## Important usage note
+
+AgriSense provides decision support, not a final agronomic diagnosis. Users should inspect uncertain results, follow product labels, and consult a qualified local agricultural extension officer before applying chemical treatments.
+
+## License
+
+This repository is provided for academic project use. Add a license file before distributing it for wider use.
